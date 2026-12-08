@@ -529,6 +529,7 @@ watches usually has counts alone. The command waits a few seconds for the record
 | ----------------------- | ------------------------------------------------------------------ |
 | `-n, --node <id>`       | only that node's counts, edges and exceptions, with sample records |
 | `--samples <n>`         | records kept per edge (default 3)                                  |
+| `--traces <n>`          | the latest records that ended, each with every node it passed      |
 | `--wait <seconds>`      | how long to wait for the records (default 5; 0 answers at once)    |
 | `-w, --watch [seconds]` | read again every few seconds (default 2) until interrupted         |
 | `--value <id>`          | print the whole value behind a `nuLargeValue` placeholder          |
