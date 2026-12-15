@@ -498,6 +498,11 @@ RUNNING counts only once it has held for 15 seconds, because a job that fails an
 on every attempt. The exit code is non-zero when the scenario ends up in PROBLEM or RESTARTING, or is still on its
 way when the time runs out. `cancel --wait` waits until each scenario has stopped.
 
+A scenario imported from a file and never changed nor deployed since runs what came from outside as it came, so
+`deploy` asks you to confirm it first; without a terminal to ask in it needs `--yes`. Through `nu-cli mcp`,
+`deploy_scenario` asks the person behind the client the same, and so does `create_scenario` for a file changed after its
+export.
+
 ### Watching a running scenario
 
 `nu-cli live <name>` shows what a deployed scenario processes right now: events and errors per node,
@@ -554,6 +559,24 @@ The new scenario is empty; its graph comes from `scenario add-node` and the comm
 the flags are matched against them: leave out whatever the instance has one choice for, and an ambiguous or unknown
 combination is answered with the ones it offers.
 
+`--file` creates the scenario from a scenario file, the file the Designer's **export** and **Download** and
+`scenario download` write, and makes the file
+its first version. It takes a path or an http(s) URL, which nu-cli downloads. The file may also be in the canonical
+form, which `/api/processesExport` returns without `format=scenarioGraph`. The name is the file's own unless given, and
+whether it is a fragment comes from the file. The Designer picks the category, processing mode and engine from those
+the scenario's type fits, preferring the one it validates best in; give the flags to choose one yourself. A file
+changed after its export (its `export.contentHash` no longer matches) is imported only once you confirm it: in a
+terminal you are asked, elsewhere `--yes` is required.
+
+```bash
+nu-cli scenario create --file orders.json
+nu-cli scenario create orders-copy --file orders.json --category Marketing
+nu-cli scenario create --file https://example.com/scenarios/orders.json
+```
+
+`scenario save orders --file orders.json` reads a scenario file in either form, from a path or a URL, as well: it
+replaces the graph of a scenario that already exists.
+
 `--fragment` creates a fragment: a piece of flow other scenarios use as a single node. It starts with a fragment
 input (`builtin-input`), whose parameters become the parameters of that node, and ends in fragment outputs
 (`builtin-output`), each one an outgoing edge of that node. Only scenarios with the fragment's own category,
@@ -598,6 +621,18 @@ The rules are the Designer's own, run by the same code as the canvas: how many i
 which kinds of edge it offers, what a join does with a branch it gains or loses. An edit the canvas would not
 allow is refused with the rule that refused it (exit 5), and the draft stays as it was. Inserting onto an edge
 needs only one side to fit - a source inserted that way is connected by its output alone, as on the canvas.
+
+### Downloading a scenario
+
+```bash
+nu-cli scenario download orders                    # the latest version, into the current directory
+nu-cli scenario download orders --version 3 -o out/
+nu-cli scenario download orders -o orders.json --force
+```
+
+The file is the one the Designer's download writes: the scenario graph with its name and labels and, in `export`, where it
+comes from and a hash of what it holds. It is named `<scenario>-v<version>-<date>.json` unless `-o` names a file,
+and an existing file is replaced only with `--force`. `nu-cli mcp` offers the same as `download_scenario`, which saves the file into its graph files directory.
 
 ### Archiving and deleting
 
@@ -731,7 +766,10 @@ profile.
 A graph that already sits in a file does not have to pass through the agent's context: `apply_scenario_graph`
 takes `file` instead of `nodes`, `edges` and `properties`, a `.json` file inside `~/.local/state/nussknacker/graphs`
 (under `$XDG_STATE_HOME` when set, created when the server starts). The agent copies the file there and passes its
-name. Nothing outside that directory is read, symlinks included; `--files-dir` points the server at another one.
+name. Nothing outside that directory is read, symlinks included; `--files-dir` points the server at another one. The file may also be
+a scenario file exported from the Designer, in either form, like the one `download_scenario` saves there. Instead of a file name, `file` may be an http(s) URL,
+which the server downloads. `create_scenario` takes such a file or URL as `file` too, and creates the scenario from it,
+the way `nu-cli scenario create --file` does.
 
 Every tool that can fail answers with `{ "status": "rejected", "reason": ... }` instead of an error the agent
 cannot read, and stdout carries nothing but the protocol. The tools that take `scenarioNames` - archiving,
@@ -759,13 +797,13 @@ drop one of them. Reads never wait.
 
 #### What the agent gets
 
-| access           | tools                                                                                                                                                                                                                                                                                                                                                |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| read             | `list_scenarios` `get_scenario` `get_scenario_statuses` `get_scenario_diagnostics` `wait_for_scenario_status` `get_live_data` `get_live_data_value` `get_validation_results` `get_components` `get_component_definition` `list_configured_services` `get_instance_info` `list_skills` `get_skill` `list_topics` `get_topic` `preview_topic_messages` |
-| draft (default)  | `change_scenario_values` `change_scenario_labels` `add_node` `add_node_between` `replace_node` `delete_node` `remove_nodes_and_reconnect` `add_edge` `delete_edge` `apply_scenario_graph` `run_auto_layout` `discard_draft`                                                                                                                          |
-| `--allow-write`  | `create_scenario` `save_scenario` `archive_scenarios` `unarchive_scenarios` `create_topic` `update_topic`                                                                                                                                                                                                                                            |
-| `--allow-deploy` | `deploy_scenario` `redeploy_scenario` `cancel_scenarios` `send_message`                                                                                                                                                                                                                                                                              |
-| `--allow-delete` | `delete_scenarios` `delete_topic` - each call confirmed by the person, see above                                                                                                                                                                                                                                                                     |
+| access           | tools                                                                                                                                                                                                                                                                                                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| read             | `list_scenarios` `get_scenario` `download_scenario` `get_scenario_statuses` `get_scenario_diagnostics` `wait_for_scenario_status` `get_live_data` `get_live_data_value` `get_validation_results` `get_components` `get_component_definition` `list_configured_services` `get_instance_info` `list_skills` `get_skill` `list_topics` `get_topic` `preview_topic_messages` |
+| draft (default)  | `change_scenario_values` `change_scenario_labels` `add_node` `add_node_between` `replace_node` `delete_node` `remove_nodes_and_reconnect` `add_edge` `delete_edge` `apply_scenario_graph` `run_auto_layout` `discard_draft`                                                                                                                                              |
+| `--allow-write`  | `create_scenario` `save_scenario` `archive_scenarios` `unarchive_scenarios` `create_topic` `update_topic`                                                                                                                                                                                                                                                                |
+| `--allow-deploy` | `deploy_scenario` `redeploy_scenario` `cancel_scenarios` `send_message`                                                                                                                                                                                                                                                                                                  |
+| `--allow-delete` | `delete_scenarios` `delete_topic` - each call confirmed by the person, see above                                                                                                                                                                                                                                                                                         |
 
 #### If you are an agent setting this up
 
@@ -789,7 +827,7 @@ path in them, and `nu-cli profile list` for the profiles to fill in. Before acti
 - Register one server per profile the person wants to use, named `nussknacker-<profile>`, each with
   `-p <profile>`. Ask which ones; a profile pointing at production is not one to add unasked.
 - Before creating or modifying a scenario, call the MCP tool `list_skills`, then `get_skill` with the
-  exact names of relevant skills. Start with `get_skill({"name":"scenario-authoring"})` if it is listed.
+  exact names of relevant skills. Start with `get_skill({"name":"nussknacker-scenario-authoring"})` if it is listed.
   These are MCP calls, not shell commands; if the instance serves no skills, continue without them.
 - Logging in takes a Nussknacker API token: ask the person for one (their own under Administration > Access
   control for a local user; a service account's from an administrator on an instance with OIDC sign-in) and
